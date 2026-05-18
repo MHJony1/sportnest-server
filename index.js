@@ -3,7 +3,7 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 const express = require('express')
 const dotenv = require('dotenv')
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const cors = require('cors')
 const { createRemoteJWKSet, jwtVerify } = require('jose-cjs');
 
@@ -36,6 +36,21 @@ async function run() {
     await client.connect();
 
     const db = client.db('sportnest');
+    const facilitiesCollection = db.collection('facilities');
+    
+    // GET Route: get all facilities
+    app.get('/facilities', async (req, res) => {
+      const result = await facilitiesCollection.find().toArray();
+      res.send(result);
+    })
+
+    //GET Route: get a single facility
+    app.get('/facilities/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) } 
+      const result = await facilitiesCollection.findOne(query);
+      res.send(result);
+    })
 
 
 
