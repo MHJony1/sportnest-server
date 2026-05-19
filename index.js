@@ -52,6 +52,23 @@ async function run() {
       res.send(result);
     })
 
+    //GET Route: get featured facilities(6 data get)
+    app.get('/featured', async (req, res) => {
+      const result = await facilitiesCollection.find().limit(6).toArray();
+      res.send(result);
+    })
+
+
+    //POST Route: add a new facility
+    app.post('/all-facilities', async (req, res) => {
+        const facilityData = req.body;
+        console.log(facilityData);
+        const result = await facilitiesCollection.insertOne(facilityData);
+        res.send(result);
+    })
+
+
+  
 
 
 
