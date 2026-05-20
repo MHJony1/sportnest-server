@@ -30,7 +30,7 @@ const client = new MongoClient(uri, {
 const jwks = createRemoteJWKSet(
   new URL(`${process.env.CLIENT_URL}/api/auth/jwks`),
 );
-// verify JWT token
+ // verify JWT token
 const verifyToken = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -127,7 +127,7 @@ async function run() {
     });
 
     //POST Route: add a new facility
-    app.post('/all-facilities', async (req, res) => {
+    app.post('/all-facilities', verifyToken, async (req, res) => {
       const facilityData = req.body;
       console.log(facilityData);
       const result = await facilitiesCollection.insertOne(facilityData);
@@ -135,7 +135,7 @@ async function run() {
     });
 
     // 1. PATCH Route: Update a specific facility
-    app.patch('/facilities/:id', async (req, res) => {
+    app.patch('/facilities/:id', verifyToken, async (req, res) => {
       try {
         const id = req.params.id;
         const facilityUpdateData = req.body;
@@ -175,7 +175,7 @@ async function run() {
     });
 
     // 2. DELETE Route: Delete a specific facility completely secure
-    app.delete('/facilities/:id', async (req, res) => {
+    app.delete('/facilities/:id', verifyToken, async (req, res) => {
       try {
         const id = req.params.id;
 
@@ -198,8 +198,7 @@ async function run() {
       }
     });
 
-    // 1. POST Route: Add a secure new arena booking
-    app.post('/bookings', async (req, res) => {
+    app.post('/bookings', verifyToken, async (req, res) => {
       try {
         const bookingData = req.body;
 
@@ -209,6 +208,9 @@ async function run() {
             message: 'Intercepted: Empty booking schema dropped',
           });
         }
+
+        bookingData.userEmail =
+          req.user?.email || bookingData.userEmail || bookingData.email;
 
         console.log('Processing incoming booking packet:', bookingData);
 
@@ -223,15 +225,18 @@ async function run() {
       }
     });
 
-    // 2. GET Route: Fetch dynamic or user-specific bookings
-    app.get('/bookings', async (req, res) => {
+    //2. GET Route: Fetch user-specific bookings
+    app.get('/bookings', verifyToken, async (req, res) => {
       try {
-        const email = req.query.email;
+        const email = req.user?.email || req.query.email;
 
-        if (email) {
-          query = { userEmail: email };
+        if (!email) {
+          return res
+            .status(400)
+            .send({ success: false, message: 'User email is required' });
         }
 
+        const query = { userEmail: email };
         const result = await bookingsCollection.find(query).toArray();
         res.status(200).send(result);
       } catch (error) {
@@ -243,8 +248,8 @@ async function run() {
       }
     });
 
-    // 3. DELETE Route: Terminate/Cancel an existing booking slot
-    app.delete('/bookings/:id', async (req, res) => {
+    //3. DELETE Route: Cancel booking slot
+    app.delete('/bookings/:id', verifyToken, async (req, res) => {
       try {
         const id = req.params.id;
 
@@ -255,8 +260,22 @@ async function run() {
           });
         }
 
+        const userEmail = req.user?.email;
         const query = { _id: new ObjectId(id) };
+
+        if (userEmail) {
+          query.userEmail = userEmail;
+        }
+
         const result = await bookingsCollection.deleteOne(query);
+
+        if (result.deletedCount === 0) {
+          return res.status(404).send({
+            success: false,
+            message: 'Booking not found or unauthorized',
+          });
+        }
+
         res.status(200).send(result);
       } catch (error) {
         console.error('Operational booking cancellation layer error:', error);
