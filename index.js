@@ -72,6 +72,80 @@ async function run() {
       res.send(result);
     });
 
+    // 1. PATCH Route: Update a specific facility
+    app.patch('/facilities/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+        const facilityUpdateData = req.body;
+
+        if (!ObjectId.isValid(id)) {
+          return res
+            .status(400)
+            .send({
+              success: false,
+              message: 'Invalid Hexadecimal ID Format Passed',
+            });
+        }
+
+        if (
+          !facilityUpdateData ||
+          Object.keys(facilityUpdateData).length === 0
+        ) {
+          return res
+            .status(400)
+            .send({
+              success: false,
+              message: 'Intercepted: Empty modification block dropped',
+            });
+        }
+
+        const cleanUpdateData = { ...facilityUpdateData };
+        delete cleanUpdateData._id;
+
+        const query = { _id: new ObjectId(id) };
+        const updateDoc = { $set: cleanUpdateData };
+
+        const result = await facilitiesCollection.updateOne(query, updateDoc);
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Operational update layer error:', error);
+        res
+          .status(500)
+          .send({
+            success: false,
+            message: 'Internal Server Error occurred during modification',
+          });
+      }
+    });
+
+    // 2. DELETE Route: Delete a specific facility completely secure
+    app.delete('/facilities/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+
+        if (!ObjectId.isValid(id)) {
+          return res
+            .status(400)
+            .send({
+              success: false,
+              message: 'Invalid Hexadecimal ID Format Passed',
+            });
+        }
+
+        const query = { _id: new ObjectId(id) };
+        const result = await facilitiesCollection.deleteOne(query);
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Operational deletion layer error:', error);
+        res
+          .status(500)
+          .send({
+            success: false,
+            message: 'Internal Server Error occurred during termination',
+          });
+      }
+    });
+
     //ping test
     await client.db('admin').command({ ping: 1 });
     console.log(
