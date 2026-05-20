@@ -30,7 +30,7 @@ const client = new MongoClient(uri, {
 const jwks = createRemoteJWKSet(
   new URL(`${process.env.CLIENT_URL}/api/auth/jwks`),
 );
- // verify JWT token
+// verify JWT token
 const verifyToken = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -81,9 +81,60 @@ async function run() {
 
     // GET Route: get all-facilities data
     app.get('/facilities', async (req, res) => {
-      const result = await facilitiesCollection.find().toArray();
-      res.send(result);
+      try {
+        const { search, sport, sort, page = 1, limit = 9 } = req.query;
+
+        const filter = {};
+
+        if (search) {
+          filter.$or = [
+            { name: { $regex: search, $options: 'i' } },
+            { location: { $regex: search, $options: 'i' } },
+          ];
+        }
+
+        if (sport && sport !== 'All Arenas') {
+          filter.facility_type = { $regex: `^${sport}$`, $options: 'i' };
+        }
+
+        let sortOption = {};
+        if (sort === 'low-to-high') {
+          sortOption = { price_per_hour: 1 };
+        } else if (sort === 'high-to-low') {
+          sortOption = { price_per_hour: -1 };
+        } else {
+          sortOption = { _id: 1 }; 
+        }
+
+        const parsedPage = parseInt(page) || 1;
+        const parsedLimit = parseInt(limit) || 9;
+        const skip = (parsedPage - 1) * parsedLimit;
+
+        // Execute queries
+        const total = await facilitiesCollection.countDocuments(filter);
+        const result = await facilitiesCollection
+          .find(filter)
+          .sort(sortOption)
+          .skip(skip)
+          .limit(parsedLimit)
+          .toArray();
+
+        // Send complete structural object response
+        res.send({
+          facilities: result,
+          total,
+          page: parsedPage,
+          totalPages: Math.ceil(total / parsedLimit),
+        });
+      } catch (error) {
+        console.error('Facility systems engine error:', error);
+        res
+          .status(500)
+          .send({ message: 'Internal server error', facilities: [], total: 0 });
+      }
     });
+
+
 
     // GET Route: get a specific facility
     app.get('/facilities/:id', verifyToken, async (req, res) => {
