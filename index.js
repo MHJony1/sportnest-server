@@ -35,6 +35,7 @@ async function run() {
 
     const db = client.db('sportnest');
     const facilitiesCollection = db.collection('facilities');
+    const bookingsCollection = db.collection('bookings');
 
     // GET Route: get all-facilities data
     app.get('/facilities', async (req, res) => {
@@ -79,24 +80,20 @@ async function run() {
         const facilityUpdateData = req.body;
 
         if (!ObjectId.isValid(id)) {
-          return res
-            .status(400)
-            .send({
-              success: false,
-              message: 'Invalid Hexadecimal ID Format Passed',
-            });
+          return res.status(400).send({
+            success: false,
+            message: 'Invalid Hexadecimal ID Format Passed',
+          });
         }
 
         if (
           !facilityUpdateData ||
           Object.keys(facilityUpdateData).length === 0
         ) {
-          return res
-            .status(400)
-            .send({
-              success: false,
-              message: 'Intercepted: Empty modification block dropped',
-            });
+          return res.status(400).send({
+            success: false,
+            message: 'Intercepted: Empty modification block dropped',
+          });
         }
 
         const cleanUpdateData = { ...facilityUpdateData };
@@ -109,17 +106,90 @@ async function run() {
         res.status(200).send(result);
       } catch (error) {
         console.error('Operational update layer error:', error);
-        res
-          .status(500)
-          .send({
-            success: false,
-            message: 'Internal Server Error occurred during modification',
-          });
+        res.status(500).send({
+          success: false,
+          message: 'Internal Server Error occurred during modification',
+        });
       }
     });
 
     // 2. DELETE Route: Delete a specific facility completely secure
     app.delete('/facilities/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+
+        if (!ObjectId.isValid(id)) {
+          return res.status(400).send({
+            success: false,
+            message: 'Invalid Hexadecimal ID Format Passed',
+          });
+        }
+
+        const query = { _id: new ObjectId(id) };
+        const result = await facilitiesCollection.deleteOne(query);
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Operational deletion layer error:', error);
+        res.status(500).send({
+          success: false,
+          message: 'Internal Server Error occurred during termination',
+        });
+      }
+    });
+
+    // 1. POST Route: Add a secure new arena booking
+    app.post('/bookings', async (req, res) => {
+      try {
+        const bookingData = req.body;
+
+        if (!bookingData || Object.keys(bookingData).length === 0) {
+          return res
+            .status(400)
+            .send({
+              success: false,
+              message: 'Intercepted: Empty booking schema dropped',
+            });
+        }
+
+        console.log('Processing incoming booking packet:', bookingData);
+
+        const result = await bookingsCollection.insertOne(bookingData);
+        res.status(201).send(result);
+      } catch (error) {
+        console.error('Operational layer booking insertion error:', error);
+        res
+          .status(500)
+          .send({
+            success: false,
+            message: 'Failed to allocate slot inside repository',
+          });
+      }
+    });
+
+    // 2. GET Route: Fetch dynamic or user-specific bookings
+    app.get('/bookings', async (req, res) => {
+      try {
+        const email = req.query.email;
+
+        if (email) {
+          query = { userEmail: email };
+        }
+
+        const result = await bookingsCollection.find(query).toArray();
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Operational booking fetch layer error:', error);
+        res
+          .status(500)
+          .send({
+            success: false,
+            message: 'Internal server data retrieval error',
+          });
+      }
+    });
+
+    // 3. DELETE Route: Terminate/Cancel an existing booking slot
+    app.delete('/bookings/:id', async (req, res) => {
       try {
         const id = req.params.id;
 
@@ -133,18 +203,22 @@ async function run() {
         }
 
         const query = { _id: new ObjectId(id) };
-        const result = await facilitiesCollection.deleteOne(query);
+        const result = await bookingsCollection.deleteOne(query);
         res.status(200).send(result);
       } catch (error) {
-        console.error('Operational deletion layer error:', error);
+        console.error('Operational booking cancellation layer error:', error);
         res
           .status(500)
           .send({
             success: false,
-            message: 'Internal Server Error occurred during termination',
+            message: 'Internal server error during booking cancellation',
           });
       }
     });
+
+
+
+    
 
     //ping test
     await client.db('admin').command({ ping: 1 });
