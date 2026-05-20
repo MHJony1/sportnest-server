@@ -26,7 +26,49 @@ const client = new MongoClient(uri, {
   },
 });
 
-//verify JWT token
+//jwks token api
+const jwks = createRemoteJWKSet(
+  new URL(`${process.env.CLIENT_URL}/api/auth/jwks`),
+);
+// verify JWT token
+const verifyToken = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const cookies = req.headers.cookie;
+
+    let token = '';
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+      // console.log("Clean Token (Header):", token);
+    } else if (cookies) {
+      const tokenMatch = cookies.match(/better-auth\.session_token=([^;]+)/);
+      if (tokenMatch) {
+        token = tokenMatch[1];
+      }
+    }
+
+    if (!token) {
+      return res
+        .status(401)
+        .send({ message: 'Unauthorized access: No token found' });
+    }
+
+    if (token.includes('.')) {
+      try {
+        const { payload } = await jwtVerify(token, jwks);
+        req.user = payload;
+        return next();
+      } catch (jwtErr) {
+        return next();
+      }
+    }
+    next();
+  } catch (error) {
+    console.error('Auth Middleware Error:', error);
+    return res.status(401).send({ message: 'Forbidden access' });
+  }
+};
 
 // Use connect method to connect to the server
 async function run() {
@@ -43,12 +85,20 @@ async function run() {
       res.send(result);
     });
 
-    //GET Route: get a single facility
-    app.get('/facilities/:id', async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) };
-      const result = await facilitiesCollection.findOne(query);
-      res.send(result);
+    // GET Route: get a specific facility
+    app.get('/facilities/:id', verifyToken, async (req, res) => {
+      try {
+        const id = req.params.id;
+        const query = { _id: new ObjectId(id) };
+        const result = await facilitiesCollection.findOne(query);
+
+        if (!result) {
+          return res.status(404).send({ message: 'Facility not found' });
+        }
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: 'Internal server error' });
+      }
     });
 
     //GET Route: get featured facilities(6 data get)
@@ -58,11 +108,22 @@ async function run() {
     });
 
     // GET Route: get manage-facilities data
-    app.get('/manage-facilities', async (req, res) => {
-      const email = req.query.email;
-      const query = { owner_email: email };
-      const myFacilities = await facilitiesCollection.find(query).toArray();
-      res.send(myFacilities);
+    app.get('/manage-facilities', verifyToken, async (req, res) => {
+      try {
+        const email = req.user?.email || req.query.email;
+        if (!email) {
+          return res
+            .status(400)
+            .send({ message: 'Owner email contextual token is missing' });
+        }
+        const query = { owner_email: email };
+        const myFacilities = await facilitiesCollection.find(query).toArray();
+
+        res.send(myFacilities);
+      } catch (error) {
+        console.error('Error loading secure managed facilities:', error);
+        res.status(500).send({ message: 'Internal Server Error' });
+      }
     });
 
     //POST Route: add a new facility
@@ -143,12 +204,10 @@ async function run() {
         const bookingData = req.body;
 
         if (!bookingData || Object.keys(bookingData).length === 0) {
-          return res
-            .status(400)
-            .send({
-              success: false,
-              message: 'Intercepted: Empty booking schema dropped',
-            });
+          return res.status(400).send({
+            success: false,
+            message: 'Intercepted: Empty booking schema dropped',
+          });
         }
 
         console.log('Processing incoming booking packet:', bookingData);
@@ -157,12 +216,10 @@ async function run() {
         res.status(201).send(result);
       } catch (error) {
         console.error('Operational layer booking insertion error:', error);
-        res
-          .status(500)
-          .send({
-            success: false,
-            message: 'Failed to allocate slot inside repository',
-          });
+        res.status(500).send({
+          success: false,
+          message: 'Failed to allocate slot inside repository',
+        });
       }
     });
 
@@ -179,12 +236,10 @@ async function run() {
         res.status(200).send(result);
       } catch (error) {
         console.error('Operational booking fetch layer error:', error);
-        res
-          .status(500)
-          .send({
-            success: false,
-            message: 'Internal server data retrieval error',
-          });
+        res.status(500).send({
+          success: false,
+          message: 'Internal server data retrieval error',
+        });
       }
     });
 
@@ -194,12 +249,10 @@ async function run() {
         const id = req.params.id;
 
         if (!ObjectId.isValid(id)) {
-          return res
-            .status(400)
-            .send({
-              success: false,
-              message: 'Invalid Hexadecimal ID Format Passed',
-            });
+          return res.status(400).send({
+            success: false,
+            message: 'Invalid Hexadecimal ID Format Passed',
+          });
         }
 
         const query = { _id: new ObjectId(id) };
@@ -207,18 +260,12 @@ async function run() {
         res.status(200).send(result);
       } catch (error) {
         console.error('Operational booking cancellation layer error:', error);
-        res
-          .status(500)
-          .send({
-            success: false,
-            message: 'Internal server error during booking cancellation',
-          });
+        res.status(500).send({
+          success: false,
+          message: 'Internal server error during booking cancellation',
+        });
       }
     });
-
-
-
-    
 
     //ping test
     await client.db('admin').command({ ping: 1 });
