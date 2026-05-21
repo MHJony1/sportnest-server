@@ -73,7 +73,7 @@ const verifyToken = async (req, res, next) => {
 // Use connect method to connect to the server
 async function run() {
   try {
-    await client.connect();
+    // await client.connect();
 
     const db = client.db('sportnest');
     const facilitiesCollection = db.collection('facilities');
@@ -103,7 +103,7 @@ async function run() {
         } else if (sort === 'high-to-low') {
           sortOption = { price_per_hour: -1 };
         } else {
-          sortOption = { _id: 1 }; 
+          sortOption = { _id: 1 };
         }
 
         const parsedPage = parseInt(page) || 1;
@@ -133,8 +133,6 @@ async function run() {
           .send({ message: 'Internal server error', facilities: [], total: 0 });
       }
     });
-
-
 
     // GET Route: get a specific facility
     app.get('/facilities/:id', verifyToken, async (req, res) => {
@@ -263,9 +261,18 @@ async function run() {
         bookingData.userEmail =
           req.user?.email || bookingData.userEmail || bookingData.email;
 
-        console.log('Processing incoming booking packet:', bookingData);
+        // console.log('Processing incoming booking packet:', bookingData);
 
         const result = await bookingsCollection.insertOne(bookingData);
+
+        if (bookingData.facilityId) {
+          const { ObjectId } = require('mongodb');
+          await facilitiesCollection.updateOne(
+            { _id: new ObjectId(bookingData.facilityId) },
+            { $inc: { booking_count: 1 } },
+          );
+        }
+
         res.status(201).send(result);
       } catch (error) {
         console.error('Operational layer booking insertion error:', error);
@@ -273,6 +280,22 @@ async function run() {
           success: false,
           message: 'Failed to allocate slot inside repository',
         });
+      }
+    });
+
+    // Real-time booking count for a specific facility
+    app.get('/bookings/count/:facilityId', async (req, res) => {
+      try {
+        const { facilityId } = req.params;
+
+        const count = await bookingsCollection.countDocuments({
+          facilityId: facilityId,
+        });
+
+        res.status(200).send({ count });
+      } catch (error) {
+        console.error('Count fetch error:', error);
+        res.status(500).send({ success: false, message: 'Count fetch failed' });
       }
     });
 
@@ -338,7 +361,7 @@ async function run() {
     });
 
     //ping test
-    await client.db('admin').command({ ping: 1 });
+    // await client.db('admin').command({ ping: 1 });
     console.log(
       'Pinged your deployment. You successfully connected to MongoDB!',
     );
